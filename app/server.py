@@ -1,24 +1,34 @@
-"""Minimal Stage 1 MCP Server for Code Cup Coffee.
+"""Code Cup Coffee MCP Server entry point (Stage 2: MCP Tools).
 
-Demonstrates the core MCP Server lifecycle, capability negotiation,
-tool discovery, and STDIO transport using the official MCP Python SDK (v2.3.0).
+Initializes the MCPServer instance, registers domain tool modules,
+and runs the server over STDIO transport.
 """
 
 from mcp.server import MCPServer
 
-# Create the MCP server instance.
-# `name` is advertised to the MCP Client during the `initialize` handshake.
+from app.tools.order_tools import register_order_tools
+from app.tools.product_tools import register_product_tools
+
 mcp = MCPServer(
     name="code-cup-coffee-mcp",
-    version="0.1.0",
-    instructions="Code Cup Coffee MCP Server (Stage 1: Fundamentals).",
+    version="0.2.0",
+    instructions=(
+        "Code Cup Coffee MCP Server. Use the available tools to browse the "
+        "coffee menu, search products, inspect product details, calculate order "
+        "totals, and check customer order status."
+    ),
 )
 
 
-@mcp.tool()
+@mcp.tool(description="Health-check tool to verify MCP server connectivity.")
 def ping() -> str:
-    """Health-check tool to verify MCP tool discovery and execution."""
+    """Return a simple pong response."""
     return "pong — Code Cup Coffee MCP Server is running!"
+
+
+# Register Stage 2 business tools
+register_product_tools(mcp)
+register_order_tools(mcp)
 
 
 def main() -> None:
