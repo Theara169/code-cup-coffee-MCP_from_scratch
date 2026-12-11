@@ -11,6 +11,9 @@ __pycache__/
 .env
 .env.local
 
+# Local SQLite database
+data/
+
 # IDE & OS
 .vscode/
 .DS_Store

@@ -10,8 +10,10 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import Field
 
+from app.security.authorization import authorize_tool, require_human_approval
 from app.services import order_service
 from app.services.order_service import (
+    CancelOrderResult,
     OrderItemRequest,
     OrderStatusResult,
     OrderTotalResult,
@@ -64,7 +66,39 @@ def register_order_tools(mcp: MCPServer) -> None:
         ],
     ) -> OrderStatusResult:
         """Check the status of an existing customer order."""
+        authorize_tool("check_order_status")
         try:
             return order_service.get_order_status(order_id)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+    @mcp.tool(
+        description=(
+            "Cancel an existing customer order (manager-only, destructive). "
+            "Requires explicit human_approved=true confirmation."
+        )
+    )
+    async def cancel_order(
+        order_id: Annotated[
+            str,
+            Field(min_length=1, description="Order ID to cancel, e.g., 'ORD-1002'."),
+        ],
+        reason: Annotated[
+            str,
+            Field(min_length=3, description="Short reason for cancelling the order."),
+        ],
+        human_approved: Annotated[
+            bool,
+            Field(
+                default=False,
+                description="Must be true only after explicit human confirmation.",
+            ),
+        ] = False,
+    ) -> CancelOrderResult:
+        """Cancel an order after RBAC and human-approval checks pass."""
+        authorize_tool("cancel_order")
+        require_human_approval("cancel_order", human_approved)
+        try:
+            return order_service.cancel_order(order_id=order_id, reason=reason)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc

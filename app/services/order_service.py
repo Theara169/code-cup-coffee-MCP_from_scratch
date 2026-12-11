@@ -1,10 +1,11 @@
 """Order calculation and status business logic for Code Cup Coffee.
 
-Pure domain logic separated from MCP protocol handlers.
+Pure domain layer backed by `app.database.queries` and `product_service`.
 """
 
 from pydantic import BaseModel, Field
 
+from app.database import queries
 from app.services.product_service import get_product_by_id
 
 
@@ -48,33 +49,12 @@ class OrderStatusResult(BaseModel):
     )
 
 
-# Sample Stage 2 orders (replaced by PostgreSQL in Stage 5)
-_ORDERS: dict[str, OrderStatusResult] = {
-    "ORD-1001": OrderStatusResult(
-        order_id="ORD-1001",
-        customer_name="Alice M.",
-        status="ready_for_pickup",
-        items_summary=["2x Double Espresso", "1x Almond Croissant"],
-        total=12.15,
-        estimated_ready_minutes=0,
-    ),
-    "ORD-1002": OrderStatusResult(
-        order_id="ORD-1002",
-        customer_name="Bob K.",
-        status="preparing",
-        items_summary=["1x Nitro Cold Brew"],
-        total=5.40,
-        estimated_ready_minutes=4,
-    ),
-    "ORD-1003": OrderStatusResult(
-        order_id="ORD-1003",
-        customer_name="Charlie T.",
-        status="completed",
-        items_summary=["1x Ethiopia Pour-Over", "1x Caramel Macchiato"],
-        total=9.99,
-        estimated_ready_minutes=None,
-    ),
-}
+class CancelOrderResult(BaseModel):
+    """Structured output for cancelling an order."""
+
+    order_id: str
+    status: str
+    reason: str
 
 
 def calculate_order_total(
@@ -121,13 +101,35 @@ def calculate_order_total(
 
 
 def get_order_status(order_id: str) -> OrderStatusResult:
-    """Look up the status of an existing order by ID."""
-    cleaned = order_id.strip().upper()
+    """Look up the status of an existing order in the database."""
+    cleaned = order_id.strip()
     if not cleaned:
         raise ValueError("Order ID cannot be empty.")
 
-    order = _ORDERS.get(cleaned)
-    if order is None:
+    row = queries.fetch_order_status(cleaned)
+    if row is None:
         raise ValueError(f"Order '{order_id}' was not found.")
 
-    return order
+    return OrderStatusResult(**row)
+
+
+def cancel_order(order_id: str, reason: str) -> CancelOrderResult:
+    """Cancel an order in the database after validation."""
+    cleaned_id = order_id.strip()
+    cleaned_reason = reason.strip()
+    if not cleaned_id:
+        raise ValueError("Order ID cannot be empty.")
+    if not cleaned_reason:
+        raise ValueError("Cancellation reason is required.")
+
+    outcome = queries.cancel_order_by_id(cleaned_id)
+    if outcome is None:
+        raise ValueError(f"Order '{order_id}' was not found.")
+    if outcome["already_cancelled"]:
+        raise ValueError(f"Order '{outcome['order_id']}' is already cancelled.")
+
+    return CancelOrderResult(
+        order_id=outcome["order_id"],
+        status="cancelled",
+        reason=cleaned_reason,
+    )
